@@ -6,20 +6,13 @@ let predictions = [];
 let video;
 
 let configParams = {
-    reset: false,
-
-    sphereSize: 85,
-    sphereSizeMin: 10,
-    sphereSizeMax: 200,
-    sphereSizeStep: 1,
-
-    worldScaleFactor: 3,
-    worldScaleFactorMin: 0.1,
-    worldScaleFactorMax: 10,
-    worldScaleFactorStep: 0.1,
-
-}
-
+    handThickness: 85,
+    handShrink: 3,
+    showPreview: true,
+};
+let previewCanvas;
+let previewCtx;
+let settingsGui;
 
 MAX_HANDS = 10;
 // curr time in seconds
@@ -108,8 +101,8 @@ function setup() {
     const videoHeight = 480;
     const videoCenterX = videoWidth / 2;
     const videoCenterY = videoHeight / 2;
-    const worldScaleX = (ROOM_WIDTH / configParams.worldScaleFactor) / videoWidth;
-    const worldScaleY = (ROOM_HEIGHT / configParams.worldScaleFactor) / videoHeight;
+    const worldScaleX = (ROOM_WIDTH / configParams.handShrink) / videoWidth;
+    const worldScaleY = (ROOM_HEIGHT / configParams.handShrink) / videoHeight;
     worldParams = {
         videoWidth: videoWidth,
         videoHeight: videoHeight,
@@ -117,7 +110,7 @@ function setup() {
         videoCenterY: videoCenterY,
         worldScaleX: worldScaleX,
         worldScaleY: worldScaleY,
-        sphereSize: configParams.sphereSize
+        sphereSize: configParams.handThickness
     }
 
 
@@ -125,9 +118,9 @@ function setup() {
     coordinator = new Coordinator(PREP_WINDOW, 3, prepTrigger, warnTrigger)
 
 
-    createSettingsGui(configParams, { callback: paramChanged, load: false });
-
     createCanvas(windowWidth, windowHeight, WEBGL);
+    createSettings();
+    createPreview();
     frameRate(24)
     liveHandBuffer= createGraphics(width, height, WEBGL);
     imprintBuffer = createGraphics(width, height, WEBGL);
@@ -161,6 +154,7 @@ function update() {
 
 function draw() {
     update();
+    drawPreview();
 
     noStroke();
     noCursor();
@@ -200,12 +194,12 @@ function draw() {
 
 
 function paramChanged(name) {
-    if (name === "worldScaleFactor") {
-        worldParams.worldScaleX = (ROOM_WIDTH / configParams.worldScaleFactor) / worldParams.videoWidth;
-        worldParams.worldScaleY = (ROOM_HEIGHT / configParams.worldScaleFactor) / worldParams.videoHeight;
+    if (name === "handShrink") {
+        worldParams.worldScaleX = (ROOM_WIDTH / configParams.handShrink) / worldParams.videoWidth;
+        worldParams.worldScaleY = (ROOM_HEIGHT / configParams.handShrink) / worldParams.videoHeight;
     }
-    if (name === "sphereSize") {
-        worldParams.sphereSize = configParams.sphereSize;
+    if (name === "handThickness") {
+        worldParams.sphereSize = configParams.handThickness;
     }
 }
 
@@ -224,7 +218,88 @@ function warnTrigger() {
 }
 
 
-function mousePressed() {
+function createPreview() {
+    previewCanvas = document.createElement("canvas");
+    previewCanvas.width = 160;
+    previewCanvas.height = 120;
+    Object.assign(previewCanvas.style, {
+        position: "fixed",
+        left: "12px",
+        bottom: "12px",
+        width: "160px",
+        height: "120px",
+        zIndex: "1000",
+        opacity: "0.75",
+        border: "1px solid rgba(255, 255, 255, 0.5)",
+        borderRadius: "6px",
+        background: "#000",
+        pointerEvents: "none",
+    });
+    document.body.appendChild(previewCanvas);
+    previewCtx = previewCanvas.getContext("2d");
+    updatePreviewVisibility();
+}
+
+function updatePreviewVisibility() {
+    if (previewCanvas) previewCanvas.style.display = configParams.showPreview ? "block" : "none";
+}
+
+function drawPreview() {
+    if (!previewCtx || !configParams.showPreview || !video || !video.elt.videoWidth) return;
+    const w = previewCanvas.width;
+    const h = previewCanvas.height;
+    const sx = w / worldParams.videoWidth;
+    const sy = h / worldParams.videoHeight;
+    previewCtx.save();
+    previewCtx.clearRect(0, 0, w, h);
+    previewCtx.translate(w, 0);
+    previewCtx.scale(-1, 1);
+    previewCtx.drawImage(video.elt, 0, 0, w, h);
+    previewCtx.restore();
+    previewCtx.fillStyle = "#ff5a5a";
+    for (const prediction of predictions) {
+        for (const kp of prediction.keypoints) {
+            previewCtx.beginPath();
+            previewCtx.arc(kp.x * sx, kp.y * sy, 2, 0, 2 * Math.PI);
+            previewCtx.fill();
+        }
+    }
+}
+
+function createSettings() {
+    settingsGui = createGui("Settings");
+    settingsGui.prototype.addRange("Hand Thickness", 10, 200, configParams.handThickness, 1, (v) => {
+        configParams.handThickness = v;
+        paramChanged("handThickness");
+    });
+    settingsGui.prototype.addRange("Hand Shrink", 0.1, 10, configParams.handShrink, 0.1, (v) => {
+        configParams.handShrink = v;
+        paramChanged("handShrink");
+    });
+    settingsGui.prototype.addBoolean("Camera Preview", configParams.showPreview, (v) => {
+        configParams.showPreview = v;
+        updatePreviewVisibility();
+    });
+    settingsGui.setPosition(10, 10);
+    settingsGui.prototype.setKey("H");
+
+    const button = createButton("Settings");
+    button.style("position", "fixed");
+    button.style("right", "12px");
+    button.style("bottom", "12px");
+    button.style("z-index", "1000");
+    button.style("padding", "10px 16px");
+    button.style("font", "16px sans-serif");
+    button.style("color", "#fff");
+    button.style("background", "rgba(0, 0, 0, 0.6)");
+    button.style("border", "1px solid rgba(255, 255, 255, 0.5)");
+    button.style("border-radius", "6px");
+    button.mousePressed(() => settingsGui.toggleVisibility());
+    if (windowWidth < 768) settingsGui.hide();
+}
+
+function mousePressed(event) {
+    if (event && event.target && event.target.tagName !== "CANVAS") return;
     console.log("Shadows cleared")
     if (mouseButton === LEFT) {
         shadowStore.clear();
