@@ -6,8 +6,9 @@ Viewer-Participants are "transported" into a child's bedroom, where they are fre
 - Start VSCode Live Server from root
 - Ensure webcam is enabled
 - Focus/Click on the screen to enable audio if needed
-- Press `H` to hide settings GUI
-- `Left Click` to clear shadow state if desired
+- Press `H` (desktop) or tap the `Settings` button (bottom-right, works on mobile) to hide or show the settings panel; it starts hidden on narrow screens
+- A small mirrored camera preview with tracked hand points sits at the bottom-left; turn it off with the `Camera Preview` switch in Settings
+- `Left Click` / tap on the scene to clear shadow state if desired
 
 - ml5 is pinned to the 1.x line (`ml5@1`); `ml5@latest` would float to a future major version with breaking API changes (the sketch uses the 1.x `handPose` / `detectStart` API).
 - Library paths in `index.html` are relative (`./_common/...`), so the piece can also be served from a sub-path (e.g. as a git submodule in the website) instead of only from a site root.
